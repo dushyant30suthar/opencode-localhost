@@ -24,6 +24,14 @@ export type DiscoveredModel = {
    * (exl3: the YAML's `vision:` key; llama.cpp: an mmproj beside the GGUF).
    */
   vision?: boolean
+  /**
+   * What the server reports for this model, when it differs from the id.
+   *
+   * exl3 keys models by YAML basename (several files can serve one checkpoint)
+   * while TabbyAPI answers with the checkpoint's model_name — a caller that
+   * must verify a switch landed needs both.
+   */
+  served?: string
 }
 
 export interface Backend {

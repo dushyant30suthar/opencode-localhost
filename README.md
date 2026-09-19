@@ -26,6 +26,7 @@ It is a plugin. It does not fork or patch opencode.
 - [First run](#first-run)
 - [Configuration](#configuration)
 - [Daily use](#daily-use)
+- [CLI](#cli)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
 - [Contributing](#contributing)
@@ -232,6 +233,35 @@ changing it does not cost a reload.
 `ctx-size` is also what opencode compacts against. Set it to what the model
 really loads with, or long conversations will compact far earlier than they
 need to.
+
+## CLI
+
+`localhostctl` controls the same servers from a terminal or a script — no
+opencode needed. Same config, same state: a server started here is the one the
+panel sees, and vice versa.
+
+```sh
+localhostctl status                 # every backend
+localhostctl models exl3            # what it can serve (ids for ensure)
+localhostctl loaded exl3            # what it is serving right now
+localhostctl start exl3             # start; no model: resume the last one
+localhostctl ensure exl3 <model>    # make <model> the served model
+localhostctl stop exl3
+```
+
+- Omit the backend when exactly one is configured.
+- `--json` prints one object on stdout — `{"ok", "command", "backend", "data" | "error"}` —
+  for programs; logs go to stderr either way.
+- Exit codes: `0` what you asked is true · `1` not, and could not be made so ·
+  `2` misused or misconfigured.
+- `ensure` is idempotent (a no-op when the model is already loaded), takes a
+  lock, and verifies the switch landed by asking the server what it serves —
+  so a harness and a human can race it safely.
+- On one-model-per-process backends (exl3, vllm) a switch is a full
+  stop-and-reload: tens of seconds, longer on a cold cache.
+- `llamacpp` has no `ensure`: its router holds every model at once, so the
+  model is named in the request. `comfyui` gets `status`/`stop` only — it
+  serves no chat models.
 
 ## Daily use
 
