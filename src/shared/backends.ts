@@ -82,6 +82,15 @@ export const BACKENDS: BackendSpec[] = [
     implemented: true,
   },
   {
+    id: "strata",
+    name: "Strata",
+    // A CUDA engine plus a python OpenAI server in one checkout; server.ini's
+    // python and strata-dir are the real requirements.
+    binary: "python3",
+    install: "clone github.com/Niko1221/Strata (or a fork), build engine/ with -DSTRATA_ENABLE_CUDA=ON, set strata-dir",
+    implemented: true,
+  },
+  {
     id: "comfyui",
     name: "ComfyUI",
     // The odd one out: not an LLM server at all. It is here because it competes

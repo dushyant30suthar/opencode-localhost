@@ -5,6 +5,7 @@ import { create as openvino } from "./openvino/index.ts"
 import { create as exl3 } from "./exl3/index.ts"
 import { create as vllm } from "./vllm/index.ts"
 import { create as comfyui } from "./comfyui/index.ts"
+import { create as strata } from "./strata/index.ts"
 
 /**
  * The server half.
@@ -23,7 +24,7 @@ import { create as comfyui } from "./comfyui/index.ts"
 // comfyui is here for supervision only: it contributes no models, so register()
 // below skips it and it never reaches opencode's picker. It still belongs in
 // this list — status() is what lets the panel start and stop it.
-const BACKENDS: Backend[] = [llamacpp(), mlx(), openvino(), exl3(), vllm(), comfyui()]
+const BACKENDS: Backend[] = [llamacpp(), mlx(), openvino(), exl3(), vllm(), strata(), comfyui()]
 
 /** Cached per process: discovery walks the filesystem and starts a server. */
 const sampling = new Map<string, Record<string, number>>()
@@ -99,6 +100,15 @@ const server = async () => ({
     const providerID = input?.model?.providerID
     const backend = BACKENDS.find((item) => item.id === providerID)
     if (!backend) return
+
+    // Strata and llama.cpp each need both GPUs. Strata's launch unloads the
+    // llama.cpp router; this is the other direction: a llama.cpp request while
+    // Strata holds the cards would OOM in the router, so stop Strata first.
+    if (backend.id === "llamacpp") {
+      const other = BACKENDS.find((item) => item.id === "strata")
+      const state = await other?.status().catch(() => undefined)
+      if (state && (state.state === "running" || state.state === "starting")) await other!.stop().catch(() => {})
+    }
 
     // Bring the engine up if this is the first request against it. Sending a
     // message is a clear enough signal of intent — the objection was to
