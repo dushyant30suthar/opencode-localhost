@@ -589,7 +589,11 @@ export function create(): Backend {
           })
         }
       }
-      if (line.includes("Application startup complete")) {
+      // TabbyAPI never prints uvicorn's "Application startup complete" to
+      // server.log — its ready line is "Model loaded in 36.7 s". Without
+      // this the panel stays loading:true forever on a healthy server
+      // (observed 2026-09-18: 0 hits for the uvicorn string, weights up).
+      if (line.includes("Application startup complete") || line.includes("Model loaded in")) {
         return emit({ loading: false, loaded: true })
       }
       // TabbyAPI recreates its generator on fatal generation errors; the
@@ -615,7 +619,10 @@ export function create(): Backend {
                 const buffer = Buffer.alloc(length)
                 await handle.read(buffer, 0, length, offset)
                 offset = stat.size
-                const lines = (carry + buffer.toString("utf8")).split("\n")
+                // Rich draws the bars with \r updates, so one \n-"line" holds
+                // dozens of stale-to-fresh updates and match() takes the
+                // oldest. Split on \r too: each update becomes its own event.
+                const lines = (carry + buffer.toString("utf8")).split(/[\r\n]/)
                 carry = lines.pop() ?? ""
                 for (const line of lines) scanLine(line)
               } finally {
