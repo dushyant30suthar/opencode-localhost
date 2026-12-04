@@ -3,9 +3,9 @@
 # RAM setting -> restart -> verify. Server down for the duration by design:
 # the build wants the RAM the server is holding.
 set -u
-EX=/home/dushyant30suthar/Projects/exllamav3
-TB=/home/dushyant30suthar/Projects/tabbyAPI
-ST=/home/dushyant30suthar/.local/state/opencode/providers/exl3
+EX=/home/dushyant/Projects/exllamav3
+TB=/home/dushyant/Projects/tabbyAPI
+ST=/home/dushyant/.local/state/opencode/providers/exl3
 
 echo "=== 1. stopping server ==="
 pkill -f "main[.]py --config" 2>/dev/null
@@ -25,12 +25,12 @@ echo "=== 3. host RAM setting ==="
 # 8192 was too aggressive: tensor-parallel duplicates host-side state across the
 # worker process, and 8 GB of recurrent checkpoints on top pushed the box into
 # zram swap (19.6 GB of the server swapped out, CPU burning on decompression).
-sed -i 's/^  sysmem_recurrent_cache: 8192$/  sysmem_recurrent_cache: 4096/' "/home/dushyant30suthar/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml"
-grep -E "sysmem_recurrent_cache|cache_size|tensor_parallel|draft_mode" "/home/dushyant30suthar/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml"
+sed -i 's/^  sysmem_recurrent_cache: 8192$/  sysmem_recurrent_cache: 4096/' "/home/dushyant/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml"
+grep -E "sysmem_recurrent_cache|cache_size|tensor_parallel|draft_mode" "/home/dushyant/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml"
 
 echo "=== 4. restarting ==="
 cd "$TB"
-nohup "$EX/venv/bin/python" main.py --config /home/dushyant30suthar/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml > "$ST/server.log" 2>&1 &
+nohup "$EX/venv/bin/python" main.py --config /home/dushyant/.config/opencode/providers/exl3/models/Qwen3.6-27B-exl3-5.00bpw.yml > "$ST/server.log" 2>&1 &
 echo $! > "$ST/server.pid"
 for i in $(seq 1 60); do
   curl -s --max-time 2 http://127.0.0.1:5000/health 2>/dev/null | grep -q healthy && { echo "HEALTHY after ~$((i*5))s"; break; }

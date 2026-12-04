@@ -65,7 +65,7 @@ logging:
   log_chat_completion_requests: false
 
 model:
-  model_dir: /home/dushyant30suthar/.lmstudio/models/turboderp
+  model_dir: /home/dushyant/.lmstudio/models/turboderp
   model_name: Qwen3.8-Flash-Next-exl3-2.05bpw_h4_ng4
 
   # 32768 = 128 x 256: bring-up pool, deliberately small. cache_size must be
@@ -157,7 +157,7 @@ model:
 
 draft_model:
   draft_mode: mtp
-  draft_model_dir: /home/dushyant30suthar/.lmstudio/models/turboderp
+  draft_model_dir: /home/dushyant/.lmstudio/models/turboderp
   # blank on purpose: draft_mode mtp with no name uses the MTP head baked into
   # the weights. Confirm with "Using main model MTP component" in the log.
   draft_model_name:
