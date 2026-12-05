@@ -164,7 +164,13 @@ export function create(): Backend {
   let starting: Promise<ProviderStatus> | undefined
 
   const config = async () => (settings = await Server.load())
-  const origin = () => `http://${settings?.host ?? "127.0.0.1"}:${settings?.port ?? 8095}`
+  // server.ini's host is where server.py binds; a wildcard bind (0.0.0.0 for
+  // the LAN) is not an address to connect to, so this machine uses loopback
+  const origin = () => {
+    const host = settings?.host ?? "127.0.0.1"
+    const reach = host === "0.0.0.0" || host === "::" || host === "[::]" || host === "" ? "127.0.0.1" : host
+    return `http://${reach.includes(":") && !reach.startsWith("[") ? `[${reach}]` : reach}:${settings?.port ?? 8095}`
+  }
 
   async function answering(): Promise<boolean> {
     const res = await fetch(`${origin()}/v1/models`, { signal: AbortSignal.timeout(PROBE_TIMEOUT) }).catch(() => undefined)

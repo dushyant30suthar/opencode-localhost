@@ -51,6 +51,39 @@ async function reachable(baseURL: string, apiKey: string, timeout: number): Prom
   }
 }
 
+/**
+ * Whether this llama-server reads video. llama.cpp gives every vision model
+ * video (mtmd turns frames into images) when the build has MTMD_VIDEO, which
+ * shows as --video-fps in --help, and ffmpeg and ffprobe are on PATH: the
+ * server decodes through them. Cached per binary: --help does not change.
+ */
+const videoChecks = new Map<string, Promise<boolean>>()
+function readsVideo(bin: string): Promise<boolean> {
+  let check = videoChecks.get(bin)
+  if (!check) {
+    check = (async () => {
+      const help = await new Promise<string>((resolve) => {
+        const child = spawn(bin, ["--help"], { stdio: ["ignore", "pipe", "pipe"] })
+        let out = ""
+        child.stdout.on("data", (chunk) => (out += chunk))
+        child.stderr.on("data", (chunk) => (out += chunk))
+        child.on("error", () => resolve(""))
+        child.on("close", () => resolve(out))
+        setTimeout(() => child.kill(), 10_000).unref()
+      })
+      if (!help.includes("--video-fps")) return false
+      const dirs = (process.env["PATH"] || "").split(path.delimiter).filter(Boolean)
+      const has = async (name: string) => {
+        for (const dir of dirs) if (await executable(path.join(dir, name))) return true
+        return false
+      }
+      return (await has("ffmpeg")) && (await has("ffprobe"))
+    })()
+    videoChecks.set(bin, check)
+  }
+  return check
+}
+
 export function create(): Backend {
   let settings: Server.ServerSettings | undefined
   let starting: Promise<ProviderStatus> | undefined
@@ -176,6 +209,12 @@ export function create(): Backend {
         // a remote client (the laptop) sees every model as text-only and opencode
         // strips image parts before they leave the machine.
         vision: args["mmproj"] !== undefined,
+        // a model the router has loaded lists its input modalities (kept after
+        // unload); one never loaded lists only "text", and this machine cannot
+        // run the other machine's --help. Then an mmproj means video too:
+        // llama.cpp builds with MTMD_VIDEO on by default.
+        video: modalities(entry).includes("video") ||
+          (args["mmproj"] !== undefined && !modalities(entry).includes("image")),
       }]
     })
   }
@@ -186,6 +225,8 @@ export function create(): Backend {
     if (!cfg.modelsDir) return []
     const local = await scan(cfg.modelsDir)
     if (local.length === 0) return []
+    const bin = await resolveBin(cfg)
+    const video = bin ? await readsVideo(bin) : false
     const { names } = await Models.sync(local)
     const perModel = await Models.settings()
     return local.map((model) => {
@@ -205,6 +246,8 @@ export function create(): Backend {
         // vision tower and the model can take images. Without this opencode
         // treats the model as text-only and strips image parts client-side.
         vision: !!model.mmproj,
+        // and video, when the binary decodes it (readsVideo)
+        video: !!model.mmproj && video,
       }
     })
   }
@@ -379,6 +422,12 @@ export function create(): Backend {
   }
 
   /** llama-server reports its launch flags as a flat argv array. */
+  /** A /v1/models entry's input modalities, where the server reports them. */
+  function modalities(entry: any): string[] {
+    const list = entry?.architecture?.input_modalities ?? entry?.modalities?.input
+    return Array.isArray(list) ? list.map(String) : []
+  }
+
   function argsOf(argv: unknown): Record<string, string> {
     if (!Array.isArray(argv)) return {}
     const out: Record<string, string> = {}

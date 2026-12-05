@@ -24,6 +24,17 @@ export type DiscoveredModel = {
    * (exl3: the YAML's `vision:` key; llama.cpp: an mmproj beside the GGUF).
    */
   vision?: boolean
+  /**
+   * Advertise video input: only where the server decodes video for this model
+   * (llama.cpp: a vision model on a build with video and ffmpeg). opencode's
+   * OpenAI-compatible SDK cannot send video itself; index.ts carries it.
+   */
+  video?: boolean
+  /**
+   * A thinking model. Undefined falls back to the model's card (cards.ts), and
+   * then to false.
+   */
+  reasoning?: boolean
 }
 
 export interface Backend {
