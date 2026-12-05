@@ -6,6 +6,7 @@ import { stateDir, collapseHome } from "../../shared/paths.ts"
 import type { LoadEvent, LoadedModel, ProviderStatus } from "../../shared/types.ts"
 import type { Backend, DiscoveredModel } from "../backend.ts"
 import * as Server from "./server-ini.ts"
+import * as Lease from "../../shared/gpu-lease.ts"
 import * as Models from "./models-ini.ts"
 import { scan } from "./discover.ts"
 
@@ -372,6 +373,8 @@ export function create(): Backend {
   }
 
   async function stop(): Promise<boolean> {
+    // stopped on purpose: the other GPU engine may have the cards now
+    await Lease.clear(Server.BACKEND)
     // On a remote we unload the model rather than kill the process. Freeing VRAM
     // is the useful half of "stop"; killing a server other people may be using is
     // not ours to do. Model *switching* needs neither — the router runs with

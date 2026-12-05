@@ -1,5 +1,6 @@
 import type { Backend, DiscoveredModel } from "./backend.ts"
 import { card } from "./cards.ts"
+import * as Lease from "../shared/gpu-lease.ts"
 import fs from "fs/promises"
 import { fileURLToPath } from "url"
 import { create as llamacpp } from "./llamacpp/index.ts"
@@ -91,6 +92,35 @@ async function videoFetch(input: any, init?: any) {
   return fetch(input, init)
 }
 
+/**
+ * The provider's fetch: carries video (videoFetch) and keeps a GPU-exclusive
+ * engine's lease fresh (shared/gpu-lease.ts) while a request runs, including
+ * through a long streamed answer, so the other engine does not take the GPUs
+ * from under it.
+ */
+function engineFetch(backend: string) {
+  if (!Lease.exclusive(backend)) return videoFetch
+  return async (input: any, init?: any) => {
+    await Lease.touch(backend)
+    const res = await videoFetch(input, init)
+    if (!res.body) return res
+    let last = Date.now()
+    const keep = new TransformStream({
+      transform(chunk, controller) {
+        if (Date.now() - last > 10_000) {
+          last = Date.now()
+          void Lease.touch(backend)
+        }
+        controller.enqueue(chunk)
+      },
+      flush() {
+        void Lease.touch(backend)
+      },
+    })
+    return new Response(res.body.pipeThrough(keep), { status: res.status, statusText: res.statusText, headers: res.headers })
+  }
+}
+
 function providerEntry(backend: Backend, models: DiscoveredModel[]) {
   return {
     name: backend.providerName,
@@ -105,7 +135,7 @@ function providerEntry(backend: Backend, models: DiscoveredModel[]) {
       // reasoning model can exceed it and get aborted mid-stream). Disable it.
       timeout: false,
       // carries video to the server (see VIDEO below)
-      fetch: videoFetch,
+      fetch: engineFetch(backend.id),
     },
     models: Object.fromEntries(
       models.map((model) => [
@@ -204,9 +234,29 @@ const server = async () => ({
     const backend = BACKENDS.find((item) => item.id === providerID)
     if (!backend) return
 
-    // Strata and llama.cpp each need both GPUs. Strata's launch unloads the
-    // llama.cpp router; this is the other direction: a llama.cpp request while
-    // Strata holds the cards would OOM in the router, so stop Strata first.
+    // Strata and llama.cpp each need both GPUs. One in use (a request within
+    // the lease, shared/gpu-lease.ts) keeps them: a request for the other is
+    // refused, not allowed to stop it mid-answer. Stopping it from the panel or
+    // localhostctl clears the lease.
+    const rival = Lease.rival(backend.id)
+    if (rival) {
+      const other = BACKENDS.find((item) => item.id === rival)
+      const age = await Lease.inUse(rival)
+      const serving = age !== undefined ? await other?.loaded().catch(() => undefined) : undefined
+      if (age !== undefined && serving) {
+        throw new Error(
+          `${other!.name} is in use by another session (last request ${Math.round(age / 1000)}s ago, ` +
+            `serving ${serving.id}) and ${backend.name} needs the same GPUs. ` +
+            `Stop ${other!.name} from the panel (or: localhostctl stop ${rival}), or wait until it has been idle ` +
+            `for ${Lease.LEASE_MS / 1000}s.`,
+        )
+      }
+      await Lease.touch(backend.id)
+    }
+
+    // Strata's launch unloads the llama.cpp router; this is the other
+    // direction: a llama.cpp request while Strata holds the cards would OOM in
+    // the router, so stop Strata first (it is idle: checked above).
     if (backend.id === "llamacpp") {
       const other = BACKENDS.find((item) => item.id === "strata")
       const state = await other?.status().catch(() => undefined)

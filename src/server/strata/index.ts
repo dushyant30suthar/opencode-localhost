@@ -5,6 +5,7 @@ import { stateDir, collapseHome } from "../../shared/paths.ts"
 import type { LoadEvent, LoadedModel, ProviderStatus } from "../../shared/types.ts"
 import type { Backend, DiscoveredModel } from "../backend.ts"
 import * as Server from "./server-ini.ts"
+import * as Lease from "../../shared/gpu-lease.ts"
 import * as Llama from "../llamacpp/server-ini.ts"
 
 /**
@@ -224,6 +225,8 @@ export function create(): Backend {
   }
 
   async function stop(): Promise<boolean> {
+    // stopped on purpose: the other GPU engine may have the cards now
+    await Lease.clear(Server.BACKEND)
     const cfg = await config()
     const pid = (await readPid()) ?? (await findPid(cfg.strataDir))
     if (pid) await terminate(pid)
