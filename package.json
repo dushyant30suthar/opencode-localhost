@@ -22,9 +22,13 @@
   "homepage": "https://github.com/dushyant30suthar/opencode-localhost#readme",
   "bugs": "https://github.com/dushyant30suthar/opencode-localhost/issues",
   "type": "module",
+  "bin": {
+    "localhostctl": "src/cli/index.ts"
+  },
   "exports": {
     "./server": "./src/server/index.ts",
-    "./tui": "./src/tui/index.tsx"
+    "./tui": "./src/tui/index.tsx",
+    "./cli": "./src/cli/index.ts"
   },
   "files": [
     "src",

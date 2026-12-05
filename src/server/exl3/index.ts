@@ -356,7 +356,7 @@ export function create(): Backend {
   }
 
   /** Shared shaping so every path advertises a model the same way. */
-  function describe(id: string, context: number, remote: boolean, vision?: boolean): DiscoveredModel {
+  function describe(id: string, context: number, remote: boolean, vision?: boolean, served?: string): DiscoveredModel {
     return {
       id,
       // Drop only the "-exl3" marker — the format is already implied by the
@@ -371,6 +371,8 @@ export function create(): Backend {
       // a remote applies its own sampling; overriding from here fights it
       sampling: remote ? {} : settings!.sampling,
       vision,
+      // The id is the YAML basename; the server answers with model_name.
+      ...(served && served !== id ? { served } : {}),
     }
   }
 
@@ -389,7 +391,7 @@ export function create(): Backend {
       const declared = await ModelsDir.scan()
       if (declared.length > 0) {
         return declared.map((model) =>
-          describe(model.id, model.context ?? cfg.context, false, model.vision),
+          describe(model.id, model.context ?? cfg.context, false, model.vision, model.served),
         )
       }
     }
