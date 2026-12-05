@@ -26,11 +26,14 @@ import { create as openvino } from "../server/openvino/index.ts"
 import { create as exl3 } from "../server/exl3/index.ts"
 import { create as vllm } from "../server/vllm/index.ts"
 import { create as comfyui } from "../server/comfyui/index.ts"
+import { create as mlx } from "../server/mlx/index.ts"
+import { create as strata } from "../server/strata/index.ts"
 import { stateDir } from "../shared/paths.ts"
 import type { Backend } from "../server/backend.ts"
 import type { LoadedModel, ProviderStatus } from "../shared/types.ts"
 
-const BACKENDS: Backend[] = [llamacpp(), openvino(), exl3(), vllm(), comfyui()]
+// the same list as the plugin's (src/server/index.ts)
+const BACKENDS: Backend[] = [llamacpp(), mlx(), openvino(), exl3(), vllm(), strata(), comfyui()]
 
 const USAGE = `localhostctl — control the local model servers
 
@@ -45,7 +48,7 @@ commands:
   stop    [backend]          stop the server
 
 backends:
-  llamacpp  openvino  exl3  vllm  comfyui
+  llamacpp  mlx  openvino  exl3  vllm  strata  comfyui
   omit [backend] when exactly one is configured
 
 output:
@@ -209,7 +212,7 @@ async function cmdModels(backend: Backend): Promise<void> {
     fail(1, `${backend.id} has no models to serve`)
   }
   for (const model of models) {
-    line(`${model.id.padEnd(40)} ${model.context} ctx${model.vision ? "  vision" : ""}`)
+    line(`${model.id.padEnd(40)} ${model.context} ctx${model.vision ? "  vision" : ""}${model.video ? "  video" : ""}`)
   }
   ok(models)
 }
@@ -243,7 +246,20 @@ function reportStarted(backend: Backend, status: ProviderStatus): void {
   )
 }
 
+/**
+ * Strata and llama.cpp each need both GPUs. Strata's launch unloads the
+ * llama.cpp router itself; the other direction is the caller's job, as the
+ * plugin's chat.params does it: stop Strata before llama.cpp takes the cards.
+ */
+async function freeGPUsFor(backend: Backend): Promise<void> {
+  if (backend.id !== "llamacpp") return
+  const other = BACKENDS.find((item) => item.id === "strata")
+  const state = await other?.status().catch(() => undefined)
+  if (state && (state.state === "running" || state.state === "starting")) await other!.stop().catch(() => {})
+}
+
 async function cmdStart(backend: Backend): Promise<void> {
+  await freeGPUsFor(backend)
   const status = await withLock(backend.id, () => backend.start())
   reportStarted(backend, status)
 }
